@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Talking Kitten</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pizzicato/0.6.4/Pizzicato.min.js"></script>
+    <style>
+        body { margin: 0; background: #e0f7fa; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #kitten { font-size: 120px; transition: all 0.1s; cursor: pointer; user-select: none; }
+        .talking { transform: scale(1.2) rotate(5deg); }
+        #status { margin-top: 20px; color: #00796b; font-weight: bold; text-align: center; padding: 0 20px; }
+        .btn { padding: 15px 40px; font-size: 20px; border-radius: 30px; border: none; background: #00897b; color: white; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.2); transition: 0.3s; }
+        .btn:hover { background: #00695c; }
+    </style>
+</head>
+<body>
+
+    <div id="kitten">🐱</div>
+    <p id="status">The kitten is sleeping...<br>Tap the button to wake him up!</p>
+    <button id="startBtn" class="btn">ACTIVATE MIC</button>
+
+    <script>
+        const btn = document.getElementById('startBtn');
+        const kitten = document.getElementById('kitten');
+        const status = document.getElementById('status');
+
+        btn.onclick = async function() {
+            // Fix: Explicitly resume audio context (Required by Chrome/Safari)
+            if (Pizzicato.context.state === 'suspended') {
+                await Pizzicato.context.resume();
+            }
+
+            status.innerText = "Requesting microphone access...";
+
+            var voice = new Pizzicato.Sound({ 
+                source: 'input',
+                options: { volume: 1.0 }
+            }, function(err) {
+                if (err) {
+                    // Detailed Error Handling
+                    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+                        status.innerHTML = "<span style='color:red'>ERROR: Microphone requires HTTPS.<br>Please upload this file to a secure host.</span>";
+                    } else {
+                        status.innerHTML = "<span style='color:red'>Mic Error: " + err.name + " - " + err.message + "</span>";
+                    }
+                    console.error(err);
+                    return;
+                }
+
+                // Success!
+                status.innerText = "Listening! The kitten will repeat what you say...";
+                btn.style.display = "none";
+
+                var pitchShift = new Pizzicato.Effects.PitchShifter({
+                    pitch: 0.7 // Adjust this (0.5 to 1.0) for different kitten voices
+                });
+
+                voice.addEffect(pitchShift);
+                voice.play();
+                
+                // Animation Logic
+                const analyser = Pizzicato.context.createAnalyser();
+                voice.masterVolume.connect(analyser);
+                
+                function animate() {
+                    const data = new Uint8Array(analyser.frequencyBinCount);
+                    analyser.getByteFrequencyData(data);
+                    let volume = data.reduce((a, b) => a + b) / data.length;
+                    
+                    if (volume > 15) { // Sensitivity threshold
+                        kitten.classList.add('talking');
+                        kitten.innerText = "😺";
+                    } else {
+                        kitten.classList.remove('talking');
+                        kitten.innerText = "🐱";
+                    }
+                    requestAnimationFrame(animate);
+                }
+                animate();
+            });
+        };
+    </script>
+</body>
+</html>
